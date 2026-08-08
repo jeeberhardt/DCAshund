@@ -82,6 +82,18 @@ plot_simulation(results)
 
 That's it! You've now learned how to use `DCAshund` to simulate DCA strategies. Remember, investing involves risk. Always do your own research before making investment decisions.
 
+## Runnable example
+
+The tutorial above fetches real ETF data and therefore needs network access.
+For a self-contained example that runs offline (it generates synthetic price
+data and feeds it through the same public API), run:
+
+```bash
+$ python examples/run_example.py
+```
+
+It prints a summary and writes the plot to `examples/example.png`.
+
 ## Running the tests
 
 ```bash
