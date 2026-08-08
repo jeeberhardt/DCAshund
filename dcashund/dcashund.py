@@ -12,11 +12,10 @@ from pandas.tseries.offsets import DateOffset
 
 
 class DCAshund:
-    def __init__(self, price_type, n_samples=1):
+    def __init__(self, price_type):
         if price_type not in ['Open', 'Close', 'Low', 'High']:
             raise ValueError("price_type must be either 'Open', 'Close', 'Low' or 'High'")
         self.price_type = price_type
-        self.n_samples = n_samples
 
     def _generate_monthly_dates(self, start_date, end_date):
         """
@@ -114,7 +113,7 @@ class DCAshund:
             
         msg_error = f'weights must have the same length as the number of columns in history'
         assert len(weights) == len(data.columns), msg_error
-        assert np.sum(weights) == 1, f'weights must sum to 1'
+        assert np.isclose(np.sum(weights), 1), f'weights must sum to 1'
         
         # Convert start_date and end_date to datetime
         start_date = pd.to_datetime(start_date)
@@ -203,7 +202,7 @@ class DCAshund:
         for date in pd.date_range(start_date, end_date, freq=date_offset):
             results = self.simulate(data, date, end_date, weights=weights, dca=dca, entry_fee=entry_fee)
             index.append(results.index[0])
-            data_results.append((results["cumulative_investment"][-1], results["perf"][-1], results['value'][-1]))
+            data_results.append((results["cumulative_investment"].iloc[-1], results["perf"].iloc[-1], results['value'].iloc[-1]))
 
         df = pd.DataFrame(data=data_results, index=index, columns=['cumulative_investment', 'perf', 'value'])
         df.index = pd.to_datetime(df.index)

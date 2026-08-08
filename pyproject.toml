@@ -13,11 +13,16 @@ dependencies = [
     "matplotlib",
     "numpy",
     "pandas",
+    "requests",
+    "beautifulsoup4",
 ]
+
+[project.optional-dependencies]
+test = ["pytest"]
 
 [project.urls]
 "Homepage" = "https://github.com/jeeberhardt/dcashund"
 "Source" = "https://github.com/jeeberhardt/dcashund"
 
 [tool.setuptools]
-py-modules = ['dcashund']
+packages = ["dcashund"]
