@@ -10,9 +10,22 @@ from pathlib import Path
 
 import pandas as pd
 import matplotlib.dates as mdates
-import numpy as np
 from bs4 import BeautifulSoup
 from matplotlib import pyplot as plt
+
+
+def _clean_number(value):
+    """
+    Normalize a scraped number string so it can be parsed as a float.
+
+    Handles French formatting as used by boursorama.com: spaces (including
+    non-breaking and narrow non-breaking spaces) as thousands separators,
+    and a comma as decimal separator when no dot is present.
+    """
+    value = str(value).replace(' ', '').replace('\xa0', '').replace('\u202f', '')
+    if ',' in value and '.' not in value:
+        value = value.replace(',', '.')
+    return value
 
 
 def get_market_data_from_boursorama(symbol, duration='max', start_date=None):
@@ -65,7 +78,7 @@ def get_market_data_from_boursorama(symbol, duration='max', start_date=None):
         try:
             table = soup.find_all("span", {"class": "c-pagination__content"})[-1]
             number_pages = int(table.text)
-        except:
+        except (IndexError, ValueError):
             number_pages = 1
 
         # Get data
@@ -80,12 +93,13 @@ def get_market_data_from_boursorama(symbol, duration='max', start_date=None):
             else:
                 tmp.append(t.text.strip())
 
-        data.append(tmp)
+        if tmp:
+            data.append(tmp)
         current_page += 1
 
     try:
         df = pd.DataFrame(data, columns=['Date', 'Close', 'Variation', 'High', 'Low', 'Open'])
-    except:
+    except ValueError:
         # No data, return empty dataframe
         df = pd.DataFrame([], columns=['Open', 'High', 'Low', 'Close'])
         return df
@@ -93,6 +107,11 @@ def get_market_data_from_boursorama(symbol, duration='max', start_date=None):
     df['Date'] = pd.to_datetime(df['Date'], dayfirst=True)
     df = df.set_index('Date')
     df = df[['Open', 'High', 'Low', 'Close']]
+
+    # Scraped values are strings (with French thousands/decimal separators),
+    # convert them to floats so downstream arithmetic works
+    for column in df.columns:
+        df[column] = pd.to_numeric(df[column].map(_clean_number), errors='coerce')
 
     if duration_left:
         # Little trick to get data from the previous years > 4 years
@@ -135,13 +154,16 @@ def merge_stock_data(file_paths):
         data = pd.read_csv(file_path)
         # Keep only the 'Date', 'Close', 'High', 'Low', and 'Open' columns
         data = data[['Date', 'Close', 'High', 'Low', 'Open']]
+        # Keep only the calendar date, dropping any time and timezone part.
+        # yfinance exports timezone-aware timestamps (e.g. '2020-01-02 00:00:00+01:00')
+        # which would otherwise crash on mixed DST offsets, or silently produce
+        # an index that never matches the naive dates used by DCAshund.simulate().
+        data['Date'] = pd.to_datetime(data['Date'].astype(str).str[:10])
         # Fill missing dates with the previous date's values
         # Source: https://stackoverflow.com/a/71316815
-        data['Date'] = pd.to_datetime(data['Date'])
         data = (data.set_index('Date')
                 .reindex(pd.date_range(data['Date'].min(), data['Date'].max(), freq='D'))
                 .rename_axis(['Date'])
-                .fillna(np.nan)
                 .reset_index())
         data.ffill(inplace=True)
         # Set the 'Date' column as the index
@@ -163,10 +185,14 @@ def merge_stock_data(file_paths):
     # Find the maximum start date and minimum end date
     max_start_date = max(start_dates)
     min_end_date = min(end_dates)
-    
+
+    if max_start_date > min_end_date:
+        raise ValueError(f'the date ranges of the input files do not overlap '
+                         f'(latest start: {max_start_date.date()}, earliest end: {min_end_date.date()})')
+
     # Crop the merged dataframe to this date range
     merged_data = merged_data.loc[max_start_date:min_end_date]
-    
+
     return merged_data
 
 
